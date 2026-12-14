@@ -2,11 +2,12 @@
 
 const STATUS_LABELS = {
   Draft: "Draft",
+  Optimized: "Draft",
   Submitted: "Pending approval",
   Approved: "Approved",
   Rejected: "Rejected",
-  InTransit: "In transit",
-  "In Transit": "In transit",
+  Active: "In transit",
+  ReplanProposed: "Replan pending",
   Completed: "Completed",
   Cancelled: "Cancelled",
 };

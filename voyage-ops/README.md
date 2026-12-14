@@ -103,3 +103,34 @@ MY globals.css:
 
 WHAT I NEED:
 [e.g. "Login page: email + password, calls /api/auth/login, redirects Admin to /admin and Planner to /planner"]
+
+
+<!-- LifeCycle -->
+
+PLANNER                              ADMIN
+───────                              ─────
+Draft ──Submit──▶ Submitted ───────▶ Approval queue
+                                       │
+                        ┌──── Reject (comment) ────┐
+                        ▼                          ▼
+                    Rejected ──fix & resubmit──▶ Submitted
+                                       │
+                                    Approve
+                                       ▼
+                                    Approved
+"Start voyage" ──────────────────────▶ InTransit   (startedAt saved)
+                                       │
+                         ┌─────────────┴──────────────┐
+                         │  ADMIN raises a disruption  │  e.g. "Suez closed",
+                         │  (storm / closure / piracy) │  "Storm in Arabian Sea"
+                         └─────────────┬──────────────┘
+                                       ▼
+            System finds the InTransit voyages whose REMAINING route is hit
+                                       ▼
+Planner gets alert: "VOY-0007 affected · Replan required"
+"Replan" ─▶ stepper starts from the ship's next point
+         ─▶ Submit replan ────────────▶ Admin reviews the change
+                                         Approve → new route becomes active
+                                         Reject  → keep the current route (comment)
+"Mark completed" ────────────────────▶ Completed
+

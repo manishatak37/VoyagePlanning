@@ -6,7 +6,7 @@ const AlertSchema = new Schema(
     voyage: { type: Schema.Types.ObjectId, ref: "Voyage" },
     type: {
       type: String,
-      enum: ["RiskSpike", "NodeClosed", "Weather", "Piracy", "Delay", "DeadlineRisk", "ApprovalRequest", "ApprovalDecision"],
+      enum: ["RiskSpike", "NodeClosed", "Weather", "Piracy", "Delay", "DeadlineRisk", "ApprovalRequest", "ApprovalDecision", "VoyageUpdate","Disruption"],
       required: true,
     },
     severity: { type: String, enum: ["Low", "Medium", "High"], default: "Medium" },

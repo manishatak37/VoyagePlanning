@@ -9,6 +9,7 @@ import RiskZone from "@/models/RiskZone";
 import { findCorridor } from "./corridor";
 import { STEP_HOURS } from "./weather";
 import { addHours, floorToHours, startOfUTCDay, toLatLng } from "@/lib/geo";
+import { resolveExpiredDisruptions } from "@/lib/disruptions";
 
 export const DETOUR_RATIO = 2.0; // Cape is ~1.78× Suez, so 2.0 keeps it in
 export const MAX_WINDOW_DAYS = 60;
@@ -26,27 +27,36 @@ export async function loadStageContext(input = {}) {
   const now = new Date();
 
   /* Validate (never trust the browser) */
-  const { vessel: vesselId, origin, destination, departureDate } = input;
+  const { vessel: vesselId, origin, destination, departureDate, departureAt } = input;
   if (!mongoose.isValidObjectId(vesselId)) throw new PipelineError("Select a valid vessel");
   if (!origin || !destination) throw new PipelineError("Select both origin and destination ports");
   if (origin === destination) throw new PipelineError("Origin and destination must be different");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(departureDate || "")) throw new PipelineError("Departure date must be in YYYY-MM-DD format");
 
-  const departure = new Date(`${departureDate}T00:00:00Z`);
-  if (isNaN(departure.getTime())) throw new PipelineError("Invalid departure date");
-  if (departure < new Date(startOfUTCDay(now).getTime() - DAY_MS)) throw new PipelineError("Departure can't be in the past");
+  let departure;
+  if (departureAt) {
+    // Replan: exact start time at sea
+    departure = new Date(departureAt);
+    if (isNaN(departure.getTime())) throw new PipelineError("Invalid start time");
+    if (departure.getTime() < now.getTime() - 6 * 3600 * 1000) throw new PipelineError("Start time can't be in the past");
+  } else {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(departureDate || "")) throw new PipelineError("Departure date must be in YYYY-MM-DD format");
+    departure = new Date(`${departureDate}T00:00:00Z`);
+    if (isNaN(departure.getTime())) throw new PipelineError("Invalid departure date");
+    if (departure < new Date(startOfUTCDay(now).getTime() - DAY_MS)) throw new PipelineError("Departure can't be in the past");
+  }
 
   /* Load */
   await connectDB();
+  await resolveExpiredDisruptions();
   const [vessel, nodes, edges, zonesRaw] = await Promise.all([
-        Vessel.findOne({ _id: vesselId, isActive: true }).select("name type speedKnots fuelPerDayTons dailyCostUsd draftM maxSafeWaveM status").lean(),
+    Vessel.findOne({ _id: vesselId, isActive: true }).select("name type speedKnots fuelPerDayTons dailyCostUsd draftM maxSafeWaveM status").lean(),
     Node.find({}).select("code name type group region status closedReason location port risk forecast").lean(),
     Edge.find({}).select("from to type name distanceNm active blockedReason bidirectional geometry transitHours avgQueueHours tollUsd maxDraftM").lean(),
     RiskZone.find({ active: true }).select("name type severity area validFrom validTo").lean(),
   ]);
 
   if (!vessel) throw new PipelineError("Vessel not found", 404);
-  if (vessel.status !== "Available") throw new PipelineError(`${vessel.name} is ${vessel.status}. Pick an available vessel.`, 409);
+  if (vessel.status !== "Available" && !input.replan) throw new PipelineError(`${vessel.name} is ${vessel.status}. Pick an available vessel.`, 409);
   if (!(vessel.speedKnots > 0)) throw new PipelineError(`${vessel.name} has no valid speed set`, 422);
 
   const byCode = new Map(nodes.map((n) => [n.code, n]));

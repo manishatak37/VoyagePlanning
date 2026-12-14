@@ -8,6 +8,7 @@ import Node from "@/models/Node";
 import { buildDraftFields, toEditorPayload } from "@/lib/pipeline/draft";
 import { PipelineError } from "@/lib/pipeline/context";
 import { logAudit } from "@/lib/audit";
+import { activeDisruptionsFor } from "@/lib/disruptions";
 
 const EDITABLE = ["Draft", "Rejected"];
 const bad = (msg, status = 400) => NextResponse.json({ error: msg }, { status });
@@ -39,6 +40,7 @@ export async function GET(req, { params }) {
         updatedAt: v.updatedAt,
         adminComment: v.adminComment || "",
         editable: isOwner && EDITABLE.includes(v.status),
+        disruptions: await activeDisruptionsFor(v._id),
       },
       editor: toEditorPayload(v, names),
     });

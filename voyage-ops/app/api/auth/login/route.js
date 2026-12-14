@@ -13,6 +13,7 @@ export async function POST(req) {
     await connectDB();
 
     const user = await User.findOne({ email: email.toLowerCase() }).select("+password");
+    if (user.isActive === false) return NextResponse.json({ error: "Your account is turned off. Contact an Admin." }, { status: 403 });
     if (!user || !(await bcrypt.compare(password, user.password)))
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
 

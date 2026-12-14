@@ -84,7 +84,7 @@ export default function RegisterPage() {
           </p>
         </div>
 
-        <p className="text-xs text-sea-300">© {new Date().getFullYear()} Voyage Ops</p>
+        <p className="text-xs text-sea-300">©  Voyage Ops</p>
       </div>
 
       {/* Form panel */}

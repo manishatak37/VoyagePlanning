@@ -4,6 +4,7 @@ import L from "leaflet";
 import { MapContainer, TileLayer, CircleMarker, Marker, Polyline, Polygon, Popup, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 
+const KEY = process.env.NEXT_PUBLIC_CARTO_KEY;
 const fmtUTC = (d) => {
   if (!d) return "—";
   const x = new Date(d);
@@ -139,7 +140,7 @@ export default function RouteMap({ nodes = [], edges = [], zones = [], routes = 
   return (
     <MapContainer center={[20, 30]} zoom={3} minZoom={2} scrollWheelZoom className={className}>
       <TileLayer
-        url="https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=cb1_5oi6_1_df881f3ab6de5b063166dc96"
+        url={`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png${KEY ? `?key=${KEY}` : ""}`}
         subdomains="abcd"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
       />

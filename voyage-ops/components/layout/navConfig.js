@@ -5,7 +5,7 @@ export const plannerTabs = [
   { label: "Dashboard", href: "/planner", icon: "home", exact: true },
   { label: "Plan Route", href: "/planner/voyages/new", icon: "route" },
   { label: "My Voyages", href: "/planner/voyages", icon: "ship" },
-  { label: "Live Monitoring", href: "/planner/monitoring", icon: "map" },
+  // { label: "Live Monitoring", href: "/planner/monitoring", icon: "map" },
   { label: "Alerts", href: "/planner/alerts", icon: "bell", badge: "alerts" },
 ];
 
@@ -13,7 +13,9 @@ export const plannerTabs = [
 export const adminTabs = [
   { label: "Dashboard", href: "/admin", icon: "home", exact: true },
   { label: "Approvals", href: "/admin/approvals", icon: "check" },
-  { label: "Voyages", href: "/admin/voyages", icon: "ship" },
-  { label: "Master Data", href: "/admin/master-data", icon: "database" },
+  { label: "Disruptions", href: "/admin/disruptions", icon: "alert" },
+  { label: "Users", href: "/admin/users", icon: "users" },
+  // { label: "Voyages", href: "/admin/voyages", icon: "ship" },
+  // { label: "Master Data", href: "/admin/master-data", icon: "database" },
   { label: "Alerts", href: "/admin/alerts", icon: "bell", badge: "alerts" },
 ];

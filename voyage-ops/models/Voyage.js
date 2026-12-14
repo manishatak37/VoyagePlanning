@@ -83,23 +83,25 @@ const StatusHistorySchema = new Schema(
   { _id: false }
 );
 
-const ReplanSchema = new Schema({
+const ReplanSchema = new mongoose.Schema({
+  round: Number,
+  status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
+  shipAt: { code: String, name: String }, // where the ship is
+  from: { code: String, name: String }, // where the new route starts
+  startAt: Date, // time the new route starts at "from"
   reason: String,
-  alert: { type: Schema.Types.ObjectId, ref: "Alert" },
-  newRoute: RouteOptionSchema,
-  impact: {
-    extraHours: Number,
-    extraCostUsd: Number,
+  disruptions: [String], // titles of linked disruptions
+  selected: { type: mongoose.Schema.Types.Mixed }, // the chosen new route (from "from" to destination)
+  oldBerthEta: Date,
+  oldCostUsd: Number,
+  requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+  requestedAt: Date,
+  review: {
+    outcome: String,
+    by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    at: Date,
+    comment: String,
   },
-  needsAdminApproval: { type: Boolean, default: false },
-  status: {
-    type: String,
-    enum: ["Pending", "Accepted", "Declined", "Approved", "Rejected"],
-    default: "Pending",
-  },
-  decidedBy: { type: Schema.Types.ObjectId, ref: "User" },
-  decidedAt: Date,
-  createdAt: { type: Date, default: Date.now },
 });
 
 // Planner's decision (current one, editable while Draft / Rejected)
@@ -166,6 +168,43 @@ const SubmissionSchema = new Schema(
   { _id: false }
 );
 
+const ScheduleStopSchema = new mongoose.Schema(
+  {
+    node: String, // node id or code
+    name: String,
+    kind: String, // port / waypoint / chokepoint
+    lat: Number,
+    lng: Number,
+    eta: Date,
+    flag: { type: String, default: null }, // nogo / avoid / caution
+  },
+  { _id: false }
+);
+
+const ActiveRouteSchema = new mongoose.Schema(
+  {
+    sourceRouteId: { type: mongoose.Schema.Types.ObjectId },
+    labels: [String],
+    path: [String],
+    canalsUsed: [String],
+    distanceNm: Number,
+    durationHours: Number,
+    totalCostUsd: Number,
+    co2Tons: Number,
+    departedAt: Date,
+    arrivalEta: Date,
+    berthEta: Date,
+    schedule: [ScheduleStopSchema],
+    version: { type: Number, default: 1 },
+    setAt: Date,
+    setBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    reason: String,
+  },
+  { _id: false }
+);
+
+
+
 const VoyageSchema = new Schema(
   {
     voyageNo: { type: String, required: true, unique: true }, // "VOY-2026-0001"
@@ -186,7 +225,7 @@ const VoyageSchema = new Schema(
 
     // Routes (steps 4-5) and choice (step 6)
     routeOptions: [RouteOptionSchema],
-        selectedRouteId: Schema.Types.ObjectId,
+    selectedRouteId: Schema.Types.ObjectId,
     decision: { type: DecisionSchema, default: () => ({}) },
     submissions: [SubmissionSchema],
 
@@ -212,6 +251,17 @@ const VoyageSchema = new Schema(
     // Revisions
     version: { type: Number, default: 1 },
     parentVoyage: { type: Schema.Types.ObjectId, ref: "Voyage" },
+    activeRoute: { type: ActiveRouteSchema, default: null },
+    replans: [ReplanSchema],
+    startedAt: { type: Date, default: null },
+    completedAt: { type: Date, default: null },
+    arrival: {
+      plannedBerthEta: Date,
+      actualAt: Date,
+      delayHours: Number,
+      plannedDays: Number,
+      actualDays: Number,
+    },
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } }
 );
@@ -222,5 +272,7 @@ VoyageSchema.virtual("selectedRoute").get(function () {
   if (!this.selectedRouteId || !this.routeOptions) return null;
   return this.routeOptions.find((r) => r._id.equals(this.selectedRouteId)) || null;
 });
+
+
 
 export default mongoose.models.Voyage || mongoose.model("Voyage", VoyageSchema);

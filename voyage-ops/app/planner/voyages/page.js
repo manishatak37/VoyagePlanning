@@ -25,7 +25,7 @@ const TABS = [
   { key: "Submitted", label: "Pending" },
   { key: "Approved", label: "Approved" },
   { key: "Rejected", label: "Rejected" },
-  { key: "InTransit", label: "In transit" },
+  { key: "Active", label: "In transit" },
   { key: "Completed", label: "Completed" },
 ];
 
@@ -34,9 +34,10 @@ const BADGE = {
   Submitted: "bg-warning-soft text-warning-strong",
   Approved: "bg-success-soft text-success",
   Rejected: "bg-danger-soft text-danger",
-  InTransit: "bg-sea-100 text-sea-700",
   Completed: "bg-sea-700 text-white",
   Cancelled: "bg-slate-100 text-slate-500",
+  Active: "bg-sea-100 text-sea-700",
+  ReplanProposed: "bg-warning-soft text-warning-strong",
 };
 
 const LABEL_CHIP = {
@@ -93,49 +94,37 @@ function RouteChips({ labels }) {
   );
 }
 
-function RowActions({ v, busy, onAction }) {
+function RowActions({ v }) {
   const s = norm(v.status);
-  const open = `/planner/voyages/new?draft=${v._id}`;
+  const detail = `/planner/voyages/${v._id}`;
   const linkCls = "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-semibold transition-colors";
 
-  if (s === "Draft")
+  if (s === "Draft" || s === "Optimized")
     return (
-      <Link href={open} className={cn(linkCls, "bg-sea-500 text-white hover:bg-sea-600")}>
+      <Link href={`/planner/voyages/new?draft=${v._id}`} className={cn(linkCls, "bg-sea-500 text-white hover:bg-sea-600")}>
         <TbPencil className="h-4 w-4" aria-hidden="true" /> Continue
       </Link>
     );
   if (s === "Rejected")
     return (
-      <Link href={open} className={cn(linkCls, "bg-danger text-white hover:opacity-90")}>
+      <Link href={`/planner/voyages/new?draft=${v._id}`} className={cn(linkCls, "bg-danger text-white hover:opacity-90")}>
         <TbPencil className="h-4 w-4" aria-hidden="true" /> Fix & resubmit
       </Link>
     );
 
   const view = (
-    <Link href={open} className={cn(linkCls, "border border-sea-200 bg-white text-sea-700 hover:bg-sea-50")}>
+    <Link href={detail} className={cn(linkCls, "border border-sea-200 bg-white text-sea-700 hover:bg-sea-50")}>
       <TbEye className="h-4 w-4" aria-hidden="true" /> View
     </Link>
   );
-
-  if (s === "Approved" || s === "InTransit") {
+  if (s === "Approved" || s === "Active") {
     const start = s === "Approved";
     return (
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onAction(v, start ? "start" : "complete")}
-          className={cn(linkCls, "cursor-pointer bg-sea-500 text-white hover:bg-sea-600 disabled:cursor-not-allowed disabled:opacity-60")}
-        >
-          {busy ? (
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
-          ) : start ? (
-            <TbPlayerPlay className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <TbFlag className="h-4 w-4" aria-hidden="true" />
-          )}
+        <Link href={`${detail}?action=${start ? "start" : "complete"}`} className={cn(linkCls, "bg-sea-500 text-white hover:bg-sea-600")}>
+          {start ? <TbPlayerPlay className="h-4 w-4" aria-hidden="true" /> : <TbFlag className="h-4 w-4" aria-hidden="true" />}
           {start ? "Start voyage" : "Mark completed"}
-        </button>
+        </Link>
         {view}
       </div>
     );
@@ -377,7 +366,7 @@ export default function MyVoyagesPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end">
-                        <RowActions v={v} busy={busyId === v._id} onAction={onAction} />
+                        <RowActions v={v}  />
                       </div>
                     </td>
                   </tr>

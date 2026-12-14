@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -29,6 +29,7 @@ import {
   TbClipboardList,
   TbSparkles,
   TbEye,
+  TbUsers,
 } from "react-icons/tb";
 
 const cn = (...c) => c.filter(Boolean).join(" ");
@@ -61,6 +62,7 @@ const ICONS = {
   clipboard: TbClipboardList,
   sparkle: TbSparkles,
   eye: TbEye,
+  users: TbUsers,
 };
 
 export function Icon({ name, className = "h-5 w-5" }) {
@@ -74,16 +76,14 @@ export function Icon({ name, className = "h-5 w-5" }) {
 function findActiveHref(tabs, pathname) {
   let best = null;
   for (const t of tabs) {
-    const match = t.exact
-      ? pathname === t.href
-      : pathname === t.href || pathname.startsWith(t.href + "/");
+    const match = t.exact ? pathname === t.href : pathname === t.href || pathname.startsWith(t.href + "/");
     if (match && (!best || t.href.length > best.length)) best = t.href;
   }
   return best;
 }
 
-/* ---------- TopBar ---------- */
-export default function TopBar({ tabs = [], roleLabel = "", homeHref = "/" }) {
+/* ---------- TopBar (inner: reads the URL) ---------- */
+function TopBarInner({ tabs = [], roleLabel = "", homeHref = "/" }) {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState(null);
@@ -93,6 +93,7 @@ export default function TopBar({ tabs = [], roleLabel = "", homeHref = "/" }) {
 
   const activeHref = findActiveHref(tabs, pathname);
   const hasAlertsTab = tabs.some((t) => t.badge === "alerts");
+  const profileHref = `${homeHref}/profile`;
 
   // Logged-in user
   useEffect(() => {
@@ -112,7 +113,7 @@ export default function TopBar({ tabs = [], roleLabel = "", homeHref = "/" }) {
     };
   }, [router]);
 
-  // Unread alerts badge (refreshes every 60s and on page change)
+  // Unread alerts badge (refreshes every 60s, on page change, and when the Alerts page marks all read)
   const loadUnread = useCallback(async () => {
     try {
       const res = await fetch("/api/alerts?countOnly=true");
@@ -126,7 +127,11 @@ export default function TopBar({ tabs = [], roleLabel = "", homeHref = "/" }) {
     if (!hasAlertsTab) return;
     loadUnread();
     const id = setInterval(loadUnread, 60000);
-    return () => clearInterval(id);
+    window.addEventListener("alerts:read", loadUnread);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("alerts:read", loadUnread);
+    };
   }, [hasAlertsTab, loadUnread, pathname]);
 
   // Close mobile menu when navigating
@@ -175,9 +180,7 @@ export default function TopBar({ tabs = [], roleLabel = "", homeHref = "/" }) {
     );
   };
 
-  const Spinner = () => (
-    <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
-  );
+  const Spinner = () => <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />;
 
   return (
     <header className="sticky top-0 z-40 bg-sea-900 text-white shadow-sm">
@@ -199,19 +202,14 @@ export default function TopBar({ tabs = [], roleLabel = "", homeHref = "/" }) {
 
         {/* Right side */}
         <div className="ml-auto flex items-center gap-3">
-          <div className="hidden items-center gap-2 sm:flex">
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-sea-500 text-sm font-semibold">
-              {initial}
+          {/* Avatar + name → profile */}
+          <Link href={profileHref} title="My profile" className="hidden items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-white/10 sm:flex">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-sea-500 text-sm font-semibold">{initial}</span>
+            <span className="leading-tight">
+              {user ? <span className="block text-sm font-medium text-white">{user.name}</span> : <span className="block h-3.5 w-20 animate-pulse rounded bg-white/10" />}
+              <span className="block text-xs text-sea-300">{roleLabel}</span>
             </span>
-            <div className="leading-tight">
-              {user ? (
-                <p className="text-sm font-medium text-white">{user.name}</p>
-              ) : (
-                <span className="block h-3.5 w-20 animate-pulse rounded bg-white/10" />
-              )}
-              <p className="text-xs text-sea-300">{roleLabel}</p>
-            </div>
-          </div>
+          </Link>
 
           <button
             type="button"
@@ -231,14 +229,8 @@ export default function TopBar({ tabs = [], roleLabel = "", homeHref = "/" }) {
             aria-expanded={menuOpen}
             className="relative grid h-9 w-9 cursor-pointer place-items-center rounded-md text-sea-100 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sea-500/40 lg:hidden"
           >
-            {menuOpen ? (
-              <TbX className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <TbMenu2 className="h-5 w-5" aria-hidden="true" />
-            )}
-            {!menuOpen && unread > 0 && (
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-danger" />
-            )}
+            {menuOpen ? <TbX className="h-5 w-5" aria-hidden="true" /> : <TbMenu2 className="h-5 w-5" aria-hidden="true" />}
+            {!menuOpen && unread > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-danger" />}
           </button>
         </div>
       </div>
@@ -253,15 +245,13 @@ export default function TopBar({ tabs = [], roleLabel = "", homeHref = "/" }) {
           </nav>
 
           <div className="mt-3 flex items-center justify-between gap-4 border-t border-white/10 pt-3 sm:hidden">
-            <div className="flex items-center gap-2">
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-sea-500 text-sm font-semibold">
-                {initial}
+            <Link href={profileHref} className="flex items-center gap-2">
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-sea-500 text-sm font-semibold">{initial}</span>
+              <span className="leading-tight">
+                <span className="block text-sm font-medium">{user?.name || ""}</span>
+                <span className="block text-xs text-sea-300">{roleLabel} · My profile</span>
               </span>
-              <div className="leading-tight">
-                <p className="text-sm font-medium">{user?.name || ""}</p>
-                <p className="text-xs text-sea-300">{roleLabel}</p>
-              </div>
-            </div>
+            </Link>
             <button
               type="button"
               onClick={logout}
@@ -275,5 +265,14 @@ export default function TopBar({ tabs = [], roleLabel = "", homeHref = "/" }) {
         </div>
       )}
     </header>
+  );
+}
+
+/* ---------- TopBar (exported): wrapped in Suspense so pages can prerender ---------- */
+export default function TopBar(props) {
+  return (
+    <Suspense fallback={<div className="sticky top-0 z-40 h-16 bg-sea-900 shadow-sm" />}>
+      <TopBarInner {...props} />
+    </Suspense>
   );
 }
