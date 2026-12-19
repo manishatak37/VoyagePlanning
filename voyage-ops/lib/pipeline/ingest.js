@@ -9,6 +9,7 @@ import RiskZone from "@/models/RiskZone";
 import { findCorridor } from "./corridor";
 import { fetchWeather, STEP_HOURS } from "./weather";
 import { addHours, floorToHours, startOfUTCDay, toLatLng } from "@/lib/geo";
+import { applyScenario } from "./scenario";
 
 export const CACHE_HOURS = 3;
 export const DETOUR_RATIO = 2.0; // Cape route is ~1.78× Suez, so 2.0 keeps it in
@@ -76,8 +77,13 @@ export async function runIngest(input = {}) {
     Edge.find({}).select("from to type name distanceNm active blockedReason bidirectional geometry").lean(),
   ]);
 
+  applyScenario({ nodes, edges }, input.scenario); // what-if (simulator), in memory only
+
   if (!vessel) throw new PipelineError("Vessel not found", 404);
-  if (vessel.status !== "Available") throw new PipelineError(`${vessel.name} is ${vessel.status}. Pick an available vessel.`, 409);
+  if (vessel.status !== "Available" && !input.replan && !input.simulate)
+    throw new PipelineError(`${vessel.name} is ${vessel.status}. Pick an available vessel.`, 409);
+
+
   if (!(vessel.speedKnots > 0)) throw new PipelineError(`${vessel.name} has no valid speed set`, 422);
 
   const byCode = new Map(nodes.map((n) => [n.code, n]));

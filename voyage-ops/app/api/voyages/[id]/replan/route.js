@@ -4,7 +4,6 @@ import { connectDB } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import Voyage from "@/models/Voyage";
 import Node from "@/models/Node";
-import { PipelineError } from "@/lib/pipeline/context";
 import { activeDisruptionsFor } from "@/lib/disruptions";
 import { notifyOtherSide } from "@/lib/notify";
 import { logAudit } from "@/lib/audit";
@@ -13,6 +12,7 @@ import { pendingReplan, defaultShipIndex, startTimeFor, checkPositions, replanIn
 export const maxDuration = 120; // 4 pipeline stages in one call
 
 const bad = (msg, status = 400) => NextResponse.json({ error: msg }, { status });
+const isPipelineError = (e) => e?.name === "PipelineError"; // ingest and context each have their own class
 
 async function loadVoyage(id, user) {
   if (!mongoose.isValidObjectId(id)) return { err: bad("Invalid voyage id") };
@@ -79,7 +79,7 @@ export async function POST(req, { params }) {
 
     return NextResponse.json({ startAt, ...result });
   } catch (e) {
-    if (e instanceof PipelineError) return bad(e.message, e.status);
+    if (isPipelineError(e)) return bad(e.message, e.status);
     console.error("Replan routes failed:", e);
     return bad("Couldn't find new routes. Try again.", 500);
   }
@@ -111,6 +111,8 @@ export async function PUT(req, { params }) {
     const now = new Date();
     const round = (v.replans?.length || 0) + 1;
     const s = pos.schedule;
+    const fromName = s[pos.fromIdx].name;
+    const routeText = `${chosen.labels.join(" · ")}${chosen.canalsUsed?.length ? ` via ${chosen.canalsUsed.join(", ")}` : ""}`;
 
     const updated = await Voyage.findOneAndUpdate(
       { _id: v._id, status: "Active" },
@@ -121,7 +123,7 @@ export async function PUT(req, { params }) {
             round,
             status: "Pending",
             shipAt: { code: s[pos.shipIdx].node, name: s[pos.shipIdx].name },
-            from: { code: s[pos.fromIdx].node, name: s[pos.fromIdx].name },
+            from: { code: s[pos.fromIdx].node, name: fromName },
             startAt,
             reason,
             disruptions,
@@ -131,7 +133,7 @@ export async function PUT(req, { params }) {
             requestedBy: user.id,
             requestedAt: now,
           },
-          statusHistory: { from: "Active", to: "ReplanProposed", by: user.id, role: user.role, comment: `Replan ${round} from ${s[pos.fromIdx].name}: ${reason}`, at: now },
+          statusHistory: { from: "Active", to: "ReplanProposed", by: user.id, role: user.role, comment: `Replan ${round} from ${fromName}: ${reason}`, at: now },
         },
       },
       { new: true }
@@ -141,17 +143,29 @@ export async function PUT(req, { params }) {
     if (!updated) return bad("This voyage was just changed. Refresh the page.", 409);
 
     await logAudit({ user, action: "REPLAN_SUBMITTED", entityType: "Voyage", entityId: updated._id, details: { voyageNo: updated.voyageNo, round } });
+
+    // In-app alert + email to all Admins
     await notifyOtherSide({
       actor: user,
       voyage: updated,
       type: "ApprovalRequest",
       severity: "Medium",
-      message: `${updated.voyageNo} replan submitted (from ${s[pos.fromIdx].name}, ${chosen.labels.join(" · ")}).`,
+      message: `${updated.voyageNo} replan submitted (from ${fromName}, ${chosen.labels.join(" · ")}).`,
+      email: {
+        subject: `[Voyage Ops] ${updated.voyageNo} replan needs approval`,
+        lines: [
+          `A replan was submitted for ${updated.voyageNo}.`,
+          `New route from ${fromName}: ${routeText}.`,
+          disruptions.length ? `Linked disruption: ${disruptions.join(", ")}.` : null,
+          `Reason: ${reason}`,
+        ].filter(Boolean),
+        linkText: "Review replan",
+      },
     });
 
     return NextResponse.json({ ok: true });
   } catch (e) {
-    if (e instanceof PipelineError) return bad(e.message, e.status);
+    if (isPipelineError(e)) return bad(e.message, e.status);
     console.error("Replan submit failed:", e);
     return bad("Couldn't submit the replan. Try again.", 500);
   }

@@ -10,6 +10,7 @@ import { findCorridor } from "./corridor";
 import { STEP_HOURS } from "./weather";
 import { addHours, floorToHours, startOfUTCDay, toLatLng } from "@/lib/geo";
 import { resolveExpiredDisruptions } from "@/lib/disruptions";
+import { applyScenario } from "./scenario";
 
 export const DETOUR_RATIO = 2.0; // Cape is ~1.78× Suez, so 2.0 keeps it in
 export const MAX_WINDOW_DAYS = 60;
@@ -55,8 +56,10 @@ export async function loadStageContext(input = {}) {
     RiskZone.find({ active: true }).select("name type severity area validFrom validTo").lean(),
   ]);
 
+  applyScenario({ nodes, edges, zones: zonesRaw }, input.scenario); // what-if (simulator), in memory only
+
   if (!vessel) throw new PipelineError("Vessel not found", 404);
-  if (vessel.status !== "Available" && !input.replan) throw new PipelineError(`${vessel.name} is ${vessel.status}. Pick an available vessel.`, 409);
+  if (vessel.status !== "Available" && !input.replan && !input.simulate) throw new PipelineError(`${vessel.name} is ${vessel.status}. Pick an available vessel.`, 409);
   if (!(vessel.speedKnots > 0)) throw new PipelineError(`${vessel.name} has no valid speed set`, 422);
 
   const byCode = new Map(nodes.map((n) => [n.code, n]));

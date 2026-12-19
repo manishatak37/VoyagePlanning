@@ -6,6 +6,7 @@ import Voyage from "@/models/Voyage";
 import Alert from "@/models/Alert";
 import { pickSelectedRoute } from "@/lib/voyageView";
 import { loadNodeMap } from "@/lib/activeRoute";
+import { emailUsers } from "@/lib/email";
 
 export const DISRUPTION_TYPES = ["Storm", "Conflict", "Piracy", "Closure", "Advisory"];
 export const ZONE_TYPES = ["Storm", "Conflict", "Piracy"]; // create a RiskZone
@@ -231,6 +232,23 @@ export async function notifyAffected(d, affected = [], mode = "created") {
         forUser: a.planner,
       }))
     );
+        if (mode === "created") {
+      for (const a of list) {
+        after(() =>
+          emailUsers([a.planner], {
+            subject: `[Voyage Ops] ${a.voyageNo}: ${d.title}`,
+            lines: [
+              `${d.title} (${d.type}, severity ${d.severity}) affects ${a.voyageNo}.`,
+              a.reason,
+              d.message || null,
+              NEXT_STEP[a.status] || null,
+            ].filter(Boolean),
+            path: `/planner/voyages/${a.voyage}`,
+            linkText: a.status === "Active" ? "Open voyage and replan" : "Open voyage",
+          })
+        );
+      }
+    }
   } catch (e) {
     console.error("Disruption alerts failed:", e.message);
   }

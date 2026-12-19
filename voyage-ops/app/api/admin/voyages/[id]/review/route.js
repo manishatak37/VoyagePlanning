@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
@@ -6,6 +6,7 @@ import Voyage from "@/models/Voyage";
 import User from "@/models/User";
 import Alert from "@/models/Alert";
 import { logAudit } from "@/lib/audit";
+import { emailUsers } from "@/lib/email";
 
 const OUTCOMES = ["Approved", "Rejected"];
 const MIN_REJECT_COMMENT = 10;
@@ -75,7 +76,19 @@ export async function POST(req, { params }) {
             : `${updated.voyageNo} rejected: ${comment}`,
         forUser: updated.createdBy,
       });
-      await Alert.updateMany({ voyage: updated._id, type: "ApprovalRequest" }, { $set: { read: true } });
+      after(() =>
+        emailUsers([updated.createdBy], {
+          subject: `[Voyage Ops] ${updated.voyageNo} ${outcome === "Approved" ? "approved" : "rejected"}`,
+          lines: [
+            `${updated.voyageNo} was ${outcome === "Approved" ? "approved" : "rejected"} by an Admin.`,
+            comment ? `Comment: "${comment}"` : null,
+            outcome === "Approved" ? "You can now start the voyage." : "Please fix the plan and submit it again.",
+          ].filter(Boolean),
+          path: outcome === "Approved" ? `/planner/voyages/${updated._id}` : `/planner/voyages/new?draft=${updated._id}`,
+          linkText: outcome === "Approved" ? "Open voyage" : "Fix and resubmit",
+        })
+      );
+      await Alert.updateMany({ voyage: updated._id, type: "ApprovalRequest" }, { $set: { isRead: true } });
     } catch (e) {
       console.error("Review alerts failed:", e.message);
     }

@@ -78,6 +78,16 @@ export async function POST(req, { params }) {
       details: { voyageNo: updated.voyageNo, round: rp.round, comment },
     });
     await notifyOtherSide({
+      email: {
+        subject: `[Voyage Ops] ${updated.voyageNo} replan ${outcome === "Approved" ? "approved" : "rejected"}`,
+        lines: [
+          outcome === "Approved"
+            ? `The replan for ${updated.voyageNo} was approved. The ship now follows the new route.`
+            : `The replan for ${updated.voyageNo} was rejected. The current route stays.`,
+          comment ? `Comment: "${comment}"` : null,
+        ].filter(Boolean),
+        linkText: "Open voyage",
+      },
       actor: user,
       voyage: updated,
       type: "ApprovalDecision",
@@ -87,7 +97,7 @@ export async function POST(req, { params }) {
           ? `${updated.voyageNo} replan approved. New arrival ${new Date(updated.activeRoute.berthEta).toUTCString().slice(5, 16)}.`
           : `${updated.voyageNo} replan rejected: ${comment}. The current route stays.`,
     });
-    await Alert.updateMany({ voyage: updated._id, type: "ApprovalRequest" }, { $set: { read: true } }).catch(() => {});
+    await Alert.updateMany({ voyage: updated._id, type: "ApprovalRequest" }, { $set: { read: true } }).catch(() => { });
 
     return NextResponse.json({ ok: true });
   } catch (e) {
